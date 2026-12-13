@@ -10,6 +10,7 @@ A React and TypeScript web application for viewing school lesson schedules. The 
 - 🌗 Light, dark, and system color modes
 - 📱 Responsive design for desktop and mobile
 - 🏖️ Holiday calendar
+- ❄️ Optional Christmas snowfall effect
 - ⚡️ PWA support (installable, offline-ready)
 
 ## Getting Started
@@ -77,6 +78,9 @@ npm run deploy
 ```
 
 The `predeploy` script runs the production build before publishing `dist/`.
+
+Christmas snowfall is enabled by default. Disable it by passing
+`enableChristmasEffects={false}` to the `App` component in `src/main.tsx`.
 
 ## Project Structure
 
