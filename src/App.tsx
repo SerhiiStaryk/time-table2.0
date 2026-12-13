@@ -1,14 +1,23 @@
+import { CssBaseline } from '@mui/material';
 import { useEffect, useRef, useState } from 'react';
 import { RouterProvider } from 'react-router-dom';
-import router from './router';
-import AppTheme from './theme/AppTheme';
-import { CssBaseline } from '@mui/material';
-import GroupController from './controller/GroupController';
-import ChildController from './controller/ChildController';
+import { ChristmasSnowflakes } from './components/ChristmasSnowflakes';
 import { InstallPrompt } from './components/InstallPrompt';
 import { PwaUpdater } from './components/PwaUpdater';
+import ChildController from './controller/ChildController';
+import GroupController from './controller/GroupController';
+import router from './router';
+import AppTheme from './theme/AppTheme';
 
-const App = (props: { disableCustomTheme?: boolean }) => {
+type AppProps = {
+  disableCustomTheme?: boolean;
+  enableChristmasEffects?: boolean;
+};
+
+const App = ({
+  disableCustomTheme,
+  enableChristmasEffects = true,
+}: AppProps) => {
   const visitedRoutePaths = useRef(new Set([router.state.location.pathname]));
   const [routeVisitCount, setRouteVisitCount] = useState(1);
 
@@ -24,8 +33,9 @@ const App = (props: { disableCustomTheme?: boolean }) => {
   );
 
   return (
-    <AppTheme {...props}>
+    <AppTheme disableCustomTheme={disableCustomTheme}>
       <CssBaseline enableColorScheme />
+      {enableChristmasEffects && <ChristmasSnowflakes />}
       <ChildController>
         <GroupController>
           <>
