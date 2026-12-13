@@ -1,454 +1,44 @@
 import Snowflakes from 'magic-snowflakes';
 import { useEffect, useRef } from 'react';
+import {
+  FAR,
+  FLASH,
+  LEVELS,
+  LOOP,
+  PALETTES,
+  RGB,
+  TAU,
+  WARM,
+} from './constants';
+import {
+  GlitchInfo,
+  LedSet,
+  LightItem,
+  LightOptions,
+  WireItem,
+  WireLayers,
+} from './types';
+import {
+  braid,
+  chGlow,
+  coreOf,
+  fit,
+  flares,
+  hair,
+  hash,
+  ledSet,
+  litWire,
+  random,
+  saturate,
+  smooth,
+  soft,
+  sprite,
+  spline,
+  turns,
+  wireLayers,
+} from './utils';
 
-type LightItem = {
-  x: number;
-  n: number;
-  wi: number;
-  i: number;
-  c: number;
-  xr: number;
-  on: number;
-  g: number;
-  v: number;
-  hot: boolean;
-  big: number;
-  tp: number;
-  tp2: number;
-  tq: number;
-  sp: number;
-  ph: number;
-  fp: number;
-  fa: number;
-  rays: number;
-  rot: number;
-  ba: number;
-  bp: number;
-  star: number;
-  sw: number;
-  sq: number;
-  vert?: boolean;
-  p?: number;
-};
-
-type SplineData = {
-  K: number[];
-  x0: number;
-  dx: number;
-};
-
-type WireItem = {
-  k: number;
-  sp: SplineData;
-  a2: number;
-  f2: number;
-  p2: number;
-  step: number;
-  r: number;
-  leds: LightItem[];
-};
-
-type LightOptions = {
-  style: 'fairy';
-  palette: number;
-  color: string;
-  density: number;
-  size: number;
-  mode: number;
-  glitch: number;
-  pause: number;
-  seed: number;
-  intro: boolean;
-};
-
-type GlitchInfo = {
-  blink: number;
-  off: number;
-};
-
-type LedVariant = {
-  c: string;
-  core: HTMLCanvasElement;
-  glow: HTMLCanvasElement;
-};
-
-type LedSet = {
-  var: LedVariant[][];
-  core: HTMLCanvasElement[];
-  bead: HTMLCanvasElement;
-  rayK: number;
-  tall: number;
-};
-
-type WireLayers = {
-  dark: HTMLCanvasElement;
-  lite: HTMLCanvasElement;
-  tmp: HTMLCanvasElement;
-};
-
-const LOOP = 12;
-const TAU = Math.PI * 2;
-const FLASH = 0.8;
-const FAR = 4;
-const WARM = '#ff4900';
-const MULTI = [
-  '#ff2a1a',
-  '#ffb040',
-  '#3ce03a',
-  '#18d8ff',
-  '#2a66ff',
-  '#8a4dff',
-  '#e040c8',
-  '#ff6a2a',
-];
-const RGB = ['#ff0000', '#00ff00', '#0000ff'];
-
-const PALETTES: Record<number, string[]> = {
-  2: MULTI,
-  3: ['#ff2a1a', '#2ce040', '#ffb848'],
-  4: ['#ff2424', '#fff0dc'],
-  5: ['#eef6ff', '#5ce6ff', '#2a7cff'],
-  6: ['#ff9c30', '#ffd488', '#fff1d4'],
-  7: ['#ff88c8', '#6ef0c8', '#7cc8ff', '#ffe8b8'],
-};
-
-const LEVELS = [
-  null,
-  { n: 1, shift: 0.6, len: 0.45, groups: 1 },
-  { n: 2, shift: 1, len: 0.6, groups: 1 },
-  { n: 4, shift: 1.7, len: 0.7, groups: 2 },
-  { n: 7, shift: 2.6, len: 0.8, groups: 3 },
-];
-
-const TENT = [
-  [0, 0, 4],
-  [1, 0, 2],
-  [-1, 0, 2],
-  [0, 1, 2],
-  [0, -1, 2],
-  [1, 1, 1],
-  [1, -1, 1],
-  [-1, 1, 1],
-  [-1, -1, 1],
-];
-
-const FLARES: Record<string, Record<number, HTMLCanvasElement>> = {};
 let CH: { core: HTMLCanvasElement[]; glow: HTMLCanvasElement[] } | null = null;
-
-const hash = (i: number) => {
-  const s = Math.sin(i * 127.1 + 311.7) * 43758.5;
-  return s - Math.floor(s);
-};
-
-const smooth = (a: number, b: number, x: number) => {
-  const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
-  return t * t * (3 - 2 * t);
-};
-
-function random(seed: number) {
-  let a = seed >>> 0;
-  return () => {
-    a = (a + 0x6d2b79f5) >>> 0;
-    let t = Math.imul(a ^ (a >>> 15), 1 | a);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
-const fit = (p: number) => LOOP / Math.max(1, Math.round(LOOP / p));
-const turns = (w: number) =>
-  (TAU * Math.max(1, Math.round((w * LOOP) / TAU))) / LOOP;
-
-const hex = (c: string) => {
-  const n = parseInt(c.slice(1), 16);
-  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
-};
-
-const css = (c: string, a = 1) => `rgba(${hex(c).join(',')},${a})`;
-
-const mix = (a: string, b: string, q: number) =>
-  '#' +
-  hex(a)
-    .map((v, i) =>
-      Math.round(v * (1 - q) + hex(b)[i] * q)
-        .toString(16)
-        .padStart(2, '0'),
-    )
-    .join('');
-
-function saturate(c: string) {
-  const ch = hex(c);
-  const lo = Math.min(...ch) * 0.85;
-  const hi = Math.max(...ch);
-  const d = ch.map((v) => v - lo);
-  const m = Math.max(...d) || 1;
-  return (
-    '#' +
-    d
-      .map((v) =>
-        Math.round((v / m) * hi)
-          .toString(16)
-          .padStart(2, '0'),
-      )
-      .join('')
-  );
-}
-
-const halo = (c: string, e: string, q: number) =>
-  q < 0.22
-    ? mix(mix(c, '#ffffff', 0.6), c, q / 0.22)
-    : mix(c, e, Math.min(1, (q - 0.22) / 0.45));
-
-const sprite = (w: number, h = w) =>
-  Object.assign(document.createElement('canvas'), {
-    width: Math.max(1, Math.ceil(w)),
-    height: Math.max(1, Math.ceil(h)),
-  });
-
-function radial(size: number, stops: [number, string][]) {
-  const s = sprite(size);
-  const g = s.getContext('2d')!;
-  const m = size / 2;
-  const gr = g.createRadialGradient(m, m, 0, m, m, m);
-  stops.forEach(([u, c]) => gr.addColorStop(u, c));
-  g.fillStyle = gr;
-  g.fillRect(0, 0, size, size);
-  return s;
-}
-
-function coreOf(c: string, e = saturate(c)) {
-  const stops: [number, string][] = [
-    [0, '#fff'],
-    [0.06, '#fff'],
-  ];
-  for (let i = 1; i <= 16; i++) {
-    const u = 0.06 + (0.94 * i) / 16;
-    const a = Math.exp(-4.6 * (u - 0.06)) * (1 - u ** 6);
-    stops.push([u, css(halo(c, e, (u - 0.06) / 0.94), a)]);
-  }
-  return radial(64, stops);
-}
-
-function glowOf(c: string, e = saturate(c)) {
-  const stops: [number, string][] = [];
-  for (let i = 0; i <= 12; i++) {
-    const u = i / 12;
-    stops.push([
-      u,
-      css(halo(c, e, 0.2 + 0.8 * u), 0.75 * Math.exp(-4 * u) * (1 - u ** 4)),
-    ]);
-  }
-  return radial(128, stops);
-}
-
-const chGlow = (c: string) =>
-  radial(128, [
-    [0, css(mix(c, '#ffffff', 0.5))],
-    [0.2, css(c, 0.55)],
-    [0.5, css(c, 0.12)],
-    [1, css(c, 0)],
-  ]);
-
-function flareOf(c: string, n: number) {
-  const s = sprite(160);
-  const g = s.getContext('2d')!;
-  g.globalCompositeOperation = 'lighter';
-  g.translate(80, 80);
-  for (let i = 0; i < n; i++) {
-    const len = i % 2 && n > 4 ? 46 : 78;
-    g.save();
-    g.rotate((i * TAU) / n);
-    for (const [w, a] of [
-      [2.4, 0.16],
-      [1.1, 0.95],
-    ]) {
-      const gr = g.createLinearGradient(0, 0, len, 0);
-      gr.addColorStop(0, css(mix(c, '#ffffff', 0.7), a));
-      gr.addColorStop(1, css(mix(c, '#ffffff', 0.3), 0));
-      g.fillStyle = gr;
-      g.beginPath();
-      g.moveTo(0, -w / 2);
-      g.lineTo(len, 0);
-      g.lineTo(0, w / 2);
-      g.fill();
-    }
-    g.restore();
-  }
-  return s;
-}
-
-const flares = (c: string) =>
-  FLARES[c] ||
-  (FLARES[c] = { 4: flareOf(c, 4), 6: flareOf(c, 6), 8: flareOf(c, 8) });
-
-function beadOf(c: string) {
-  const s = sprite(32);
-  const g = s.getContext('2d')!;
-  let gr = g.createRadialGradient(16, 18, 1, 16, 16, 12);
-  gr.addColorStop(0, css(mix(c, '#000000', 0.55), 0.9));
-  gr.addColorStop(0.6, 'rgba(40,34,30,.75)');
-  gr.addColorStop(1, 'rgba(20,18,16,0)');
-  g.fillStyle = gr;
-  g.beginPath();
-  g.ellipse(16, 16, 9, 12, 0, 0, TAU);
-  g.fill();
-
-  gr = g.createRadialGradient(13, 11, 0, 13, 11, 4);
-  gr.addColorStop(0, 'rgba(255,250,240,.7)');
-  gr.addColorStop(1, 'rgba(255,250,240,0)');
-  g.fillStyle = gr;
-  g.fillRect(8, 6, 10, 10);
-  return s;
-}
-
-function ledSet(
-  cols: string[],
-  rayK: number,
-  tall = 1,
-  edge = saturate,
-): LedSet {
-  return {
-    var: cols.map((c) =>
-      [mix(c, '#ffc070', 0.16), c, mix(c, '#90b0ff', 0.14)].map((v) => ({
-        c: v,
-        core: coreOf(v, edge(v)),
-        glow: glowOf(v, edge(v)),
-      })),
-    ),
-    core: cols.map((c) => coreOf(c, edge(c))),
-    bead: beadOf(mix(cols[0], '#000000', 0.2)),
-    rayK,
-    tall,
-  };
-}
-
-function wireLayers(
-  w: number,
-  h: number,
-  draw: (ctx: CanvasRenderingContext2D, lite: boolean) => void,
-): WireLayers {
-  const L = { dark: sprite(w, h), lite: sprite(w, h), tmp: sprite(w, h) };
-  draw(L.dark.getContext('2d')!, false);
-  draw(L.lite.getContext('2d')!, true);
-  return L;
-}
-
-function litWire(
-  ctx: CanvasRenderingContext2D,
-  L: WireLayers,
-  light: HTMLCanvasElement,
-  w: number,
-  h: number,
-) {
-  const q = L.tmp.getContext('2d')!;
-  q.globalCompositeOperation = 'copy';
-  q.globalAlpha = 1;
-  q.drawImage(L.lite, 0, 0);
-  q.globalCompositeOperation = 'source-in';
-  q.drawImage(light, 0, 0, w, h);
-  q.globalCompositeOperation = 'source-over';
-  ctx.globalCompositeOperation = 'lighter';
-  ctx.drawImage(L.tmp, 0, 0);
-  ctx.globalCompositeOperation = 'source-over';
-}
-
-function hair(
-  ctx: CanvasRenderingContext2D,
-  pts: [number, number][],
-  lw: number,
-  col: string,
-  col2: string,
-  lite: boolean,
-) {
-  let c1 = col;
-  let c2 = col2;
-  if (lite) {
-    c1 = 'rgba(255,255,255,.95)';
-    c2 = 'rgba(255,255,255,.6)';
-  }
-  ctx.lineCap = 'round';
-  ctx.lineJoin = 'round';
-  for (const [c, o, wid] of [
-    [c1, 0, lw],
-    [c2, lw * 0.9, lw * 0.6],
-  ] as [string, number, number][]) {
-    ctx.strokeStyle = c;
-    ctx.lineWidth = wid;
-    ctx.beginPath();
-    pts.forEach(([x, y], i) => {
-      const tw = o * 0.6 * Math.sin(i * 0.45);
-      if (i) ctx.lineTo(x, y + tw);
-      else ctx.moveTo(x, y + tw);
-    });
-    ctx.stroke();
-  }
-}
-
-function braid(
-  i: number,
-  nw: number,
-  z0: number,
-  z1: number,
-  w: number,
-  r: () => number,
-): SplineData {
-  const H = z1 - z0;
-  const m = 0.06 * H;
-  const zc = (z0 + z1) / 2;
-  const A = 0.32 * H;
-  const slope = (i % 2 ? 1 : -1) * H * (0.1 + 0.1 * r());
-  const ph = (i * TAU) / nw + 0.5 * r();
-  const wave = H * (2.6 + 0.8 * r());
-  const tilt = H * (5 + 3 * r());
-  const dx = wave / 4;
-  const n = Math.ceil((w + 2 * dx) / dx) + 1;
-  const K: number[] = [];
-  for (let j = 0; j < n; j++) {
-    const x = -dx + j * dx;
-    const y =
-      zc +
-      slope * Math.sin((TAU * x) / tilt) +
-      A * Math.sin((TAU * x) / wave + ph) +
-      0.12 * H * (r() - 0.5);
-    K.push(Math.min(z1 - m, Math.max(z0 + m, y)));
-  }
-  return { K, x0: -dx, dx };
-}
-
-function spline(S: SplineData, x: number) {
-  const { K } = S;
-  const n = K.length;
-  let u = (x - S.x0) / S.dx;
-  let i = Math.floor(u);
-  i = Math.max(0, Math.min(n - 2, i));
-  u -= i;
-  const p0 = K[Math.max(0, i - 1)];
-  const p1 = K[i];
-  const p2 = K[i + 1];
-  const p3 = K[Math.min(n - 1, i + 2)];
-  return (
-    0.5 *
-    (2 * p1 +
-      (p2 - p0) * u +
-      (2 * p0 - 5 * p1 + 4 * p2 - p3) * u * u +
-      (3 * p1 - p0 - 3 * p2 + p3) * u * u * u)
-  );
-}
-
-function soft(
-  g: CanvasRenderingContext2D,
-  src: HTMLCanvasElement,
-  w: number,
-  h: number,
-) {
-  g.globalCompositeOperation = 'lighter';
-  for (const [x, y, a] of TENT) {
-    g.globalAlpha = a / 16;
-    g.drawImage(src, x * 1.5, y * 1.5, w, h);
-  }
-  g.globalAlpha = 1;
-  g.globalCompositeOperation = 'source-over';
-}
 
 export const ChristmasSnowflakes = () => {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -847,7 +437,11 @@ export const ChristmasSnowflakes = () => {
 
     function createScene(w: number, h: number, o: LightOptions) {
       const style = createFairyStyle();
-      if (!CH) CH = { core: RGB.map((c) => coreOf(c)), glow: RGB.map(chGlow) };
+      if (!CH)
+        CH = {
+          core: RGB.map((c) => coreOf(c)),
+          glow: RGB.map((c) => chGlow(c)),
+        };
       style.build(w, h, o);
       return {
         w,
@@ -931,7 +525,7 @@ export const ChristmasSnowflakes = () => {
       targetCtx.globalCompositeOperation = 'source-over';
     }
 
-    function parseOptions(): LightOptions {
+    const parseOptions = (): LightOptions => {
       const cs = getComputedStyle(el);
       const v = (name: string) => cs.getPropertyValue(name).trim();
       const rawPalette = parseFloat(v('--sl-palette'));
@@ -968,7 +562,7 @@ export const ChristmasSnowflakes = () => {
         seed: (Number.isFinite(seedVal) ? seedVal | 0 : 1) || 7,
         intro: false,
       };
-    }
+    };
 
     const readNumber = (name: string, fallback: number) => {
       const n = parseFloat(getComputedStyle(el).getPropertyValue(name));
